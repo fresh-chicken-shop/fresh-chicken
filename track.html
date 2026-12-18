@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#8f1016">
+  <title>Track your order | Fresh Chicken</title>
+  <link rel="stylesheet" href="pages.css">
+</head>
+<body>
+  <div class="bar"><b>Fresh Chicken</b><a href="index.html">Back to shop</a></div>
+
+  <main class="wrap">
+    <form id="lookup">
+      <h1>Track your order</h1>
+      <p class="muted">Enter the order number from your text or receipt, and the phone number you ordered with.</p>
+      <label class="field">Order number<input id="oid" placeholder="FC-01001" autocapitalize="characters" required></label>
+      <label class="field">Phone number<input id="ophone" inputmode="tel" placeholder="0552509943" required></label>
+      <p id="lookupErr" class="err"></p>
+      <button class="btn full">Track order</button>
+    </form>
+
+    <section id="result" hidden></section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <script>
+const sb = window.supabase.createClient(FC.url, FC.key);
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const COPY = {
+  received: ['We have your order', 'Waiting for the shop to accept it. We will text you.'],
+  accepted: ['Order accepted', 'The shop is getting your order ready. If you chose MoMo, pay to 0547864825 (Faith Kwasi Nyarko).'],
+  preparing: ['Being prepared', 'Your order is being packed fresh.'],
+  on_the_way: ['On the way', 'Please keep your phone close.'],
+  ready: ['Ready for pickup', 'Your order is packed and waiting for you.'],
+  delivered: ['Delivered', 'Enjoy your meal. Thank you for ordering from Fresh Chicken.'],
+  declined: ['We could not take this order', '']
+};
+
+const stepsFor = (o) => [
+  ['received', 'Order received'], ['accepted', 'Accepted'], ['preparing', 'Preparing'],
+  o.fulfilment === 'pickup' ? ['ready', 'Ready for pickup'] : ['on_the_way', 'On the way'],
+  ['delivered', o.fulfilment === 'pickup' ? 'Picked up' : 'Delivered']
+];
+
+let current = null, timer;
+
+function draw(o) {
+  const [title, text] = COPY[o.status] || [o.status, ''];
+  const items = (typeof o.items === 'string' ? JSON.parse(o.items) : o.items || [])
+    .map((i) => `<li>${esc(i.qty)} x ${esc(i.name)} (${esc(i.option)})</li>`).join('');
+  const steps = stepsFor(o);
+  const at = steps.findIndex((s) => s[0] === o.status);
+
+  $('#result').hidden = false;
+  $('#lookup').hidden = true;
+  $('#result').innerHTML = `
+    <p class="muted">Order ${esc(o.id)} for ${esc(o.name)}</p>
+    <h1>${title}</h1>
+    <p>${text}</p>
+    ${o.status === 'declined'
+      ? `<div class="panel bad">${o.decline_reason ? 'Reason: ' + esc(o.decline_reason) + '. ' : ''}Please call 0552509943 and we will help you.</div>`
+      : `<ol class="steps">${steps.map((s, i) =>
+          `<li class="${i < at ? 'done' : i === at ? 'now' : ''}">${s[1]}</li>`).join('')}</ol>`}
+    <div class="panel">
+      <ul>${items}</ul>
+      <p class="tot">Total GH₵${esc(o.total)}</p>
+      <p class="muted">${o.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'}${o.delivery === 'scheduled' ? ', ' + esc(o.date) + ' ' + esc(o.time) : ', same day'}</p>
+    </div>
+    <a class="btn ghost full" href="tel:0552509943">Call the shop</a>
+    <p class="muted" style="margin-top:12px">This page updates by itself.</p>`;
+}
+
+async function find(id, phone) {
+  const { data, error } = await sb.rpc('track_order', { p_id: id, p_phone: phone });
+  if (error || !data || !data.length) return false;
+  current = { id, phone };
+  draw(data[0]);
+  clearInterval(timer);
+  if (!['delivered', 'declined'].includes(data[0].status)) {
+    timer = setInterval(() => find(id, phone), 15000);
+  }
+  return true;
+}
+
+$('#lookup').onsubmit = async (e) => {
+  e.preventDefault();
+  const ok = await find($('#oid').value.trim(), $('#ophone').value.trim());
+  $('#lookupErr').textContent = ok ? '' : 'No order found. Check the number and phone, then try again.';
+};
+
+// Auto-fill from the link in the text message, or from this phone's last order.
+const q = new URLSearchParams(location.search);
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('fc_last_order') || '{}'); } catch (e) {}
+const id = q.get('id') || saved.id || '';
+const phone = q.get('phone') || (saved.id === id ? saved.phone : '') || '';
+$('#oid').value = id;
+$('#ophone').value = phone;
+if (id && phone) find(id, phone);
+  </script>
+</body>
+</html>
