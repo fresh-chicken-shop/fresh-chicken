@@ -3,3 +3,4 @@
 .product-img img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:inherit}
 #locationWrap label{display:block}
 .track-link{display:inline-flex;justify-content:center;align-items:center;text-decoration:none}
+.closed{background:#241a18;color:#fff;padding:12px 16px;text-align:center;font-weight:600}

@@ -33,6 +33,19 @@ const $ = (s) => document.querySelector(s);
 const money = (n) => `GH₵${Number(n).toFixed(0)}`;
 const subtotal = () => cart.reduce((sum, i) => sum + i.price * i.qty, 0);
 
+// ---------- SHOP OPEN / CLOSED ----------
+let shop = { open: true, message: '' };
+const CLOSED_TEXT = 'We are closed right now, so orders are paused. You can still browse.';
+
+async function loadShop() {
+  const { data } = await sb.from('settings').select('key,value');
+  const m = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+  shop = { open: m.shop_open !== 'false', message: m.closed_message || '' };
+  const banner = $('#closedBanner');
+  banner.classList.toggle('hidden', shop.open);
+  banner.textContent = shop.message || CLOSED_TEXT;
+}
+
 function save() {
   localStorage.setItem('fc_cart', JSON.stringify(cart));
   renderCart();
@@ -224,6 +237,7 @@ function refreshCheckout() {
 }
 
 function openCheckout() {
+  if (!shop.open) return alert(shop.message || CLOSED_TEXT);
   if (!cart.length) return alert('Add something to your cart first.');
   closeCart();
   refreshCheckout();
@@ -266,13 +280,18 @@ $('#checkoutForm').onsubmit = async (event) => {
 
   if (result.error || !result.data) {
     console.error('Order failed:', result.error);
-    alert('Sorry, we could not place your order. Your cart is safe. Please try again or call 0552509943.');
+    const closed = result.error && /closed/i.test(result.error.message || '');
+    alert(closed ? (shop.message || CLOSED_TEXT) : 'Sorry, we could not place your order. Your cart is safe. Please try again or call 0552509943.');
+    if (closed) loadShop();
     return;
   }
 
   const id = result.data;
   const total = subtotal() + (pickup ? 0 : DELIVERY_FEE);
   localStorage.setItem('fc_last_order', JSON.stringify({ id, phone }));
+  const history = JSON.parse(localStorage.getItem('fc_orders') || '[]');
+  history.unshift({ id, phone });
+  localStorage.setItem('fc_orders', JSON.stringify(history.slice(0, 20)));
 
   cart = [];
   save();
@@ -311,6 +330,7 @@ renderProducts();
 renderBuilder();
 renderFixedBoxes();
 renderCart();
+loadShop();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

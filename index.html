@@ -6,7 +6,10 @@
   <meta name="theme-color" content="#8f1016" />
   <meta name="description" content="Fresh Chicken — fresh animal proteins delivered around UCC." />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="public/logo.jpeg" />
+  <link rel="apple-touch-icon" href="public/icon-180.png">
+  <link rel="icon" type="image/png" href="public/icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="Fresh Chicken">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="extra.css" />
   <title>Fresh Chicken | Fresh Animal Proteins</title>
@@ -23,11 +26,13 @@
       <a href="#shop">Shop</a>
       <a href="#boxes">Fresh Boxes</a>
       <a href="#how">How it works</a>
-      <a href="track.html">Track order</a>
+      <a href="track.html">My orders</a>
       <button id="accountBtn">Account</button>
       <button id="cartBtn">Cart <b id="cartCount">0</b></button>
     </nav>
   </header>
+
+  <div id="closedBanner" class="closed hidden"></div>
 
   <main>
 

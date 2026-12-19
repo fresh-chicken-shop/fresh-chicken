@@ -6,6 +6,10 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#8f1016">
   <title>Fresh Chicken orders</title>
+  <link rel="apple-touch-icon" href="public/icon-180.png">
+  <link rel="icon" type="image/png" href="public/icon-192.png">
+  <link rel="manifest" href="admin.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="FC Orders">
   <link rel="stylesheet" href="pages.css">
 </head>
 <body>
@@ -21,6 +25,11 @@
     </form>
 
     <section id="app" hidden>
+      <div class="panel" id="shopBox">
+        <b id="shopState">Shop</b>
+        <label class="field">Message for customers when closed (optional)<input id="closedMsg" placeholder="Back tomorrow at 10am"></label>
+        <button class="btn full" id="shopToggle">Close shop</button>
+      </div>
       <div class="tabs" id="tabs">
         <button data-tab="new">New</button>
         <button data-tab="active">In progress</button>
@@ -139,6 +148,26 @@ $('#tabs').onclick = (e) => {
   if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); }
 };
 
+// ---------- OPEN / CLOSE SHOP ----------
+let shopOpen = true;
+async function loadShop() {
+  const { data } = await sb.from('settings').select('key,value');
+  const m = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+  shopOpen = m.shop_open !== 'false';
+  $('#shopState').textContent = shopOpen ? 'Shop is OPEN' : 'Shop is CLOSED';
+  $('#shopToggle').textContent = shopOpen ? 'Close shop' : 'Open shop';
+  $('#closedMsg').value = m.closed_message || '';
+}
+
+$('#shopToggle').onclick = async () => {
+  const { error } = await sb.from('settings').upsert([
+    { key: 'shop_open', value: shopOpen ? 'false' : 'true' },
+    { key: 'closed_message', value: $('#closedMsg').value.trim() }
+  ]);
+  if (error) alert('Could not change: ' + error.message);
+  loadShop();
+};
+
 // ---------- LOGIN ----------
 let timer;
 function show(loggedIn) {
@@ -146,7 +175,7 @@ function show(loggedIn) {
   $('#app').hidden = !loggedIn;
   $('#logout').hidden = !loggedIn;
   clearInterval(timer);
-  if (loggedIn) { load(); timer = setInterval(load, 10000); }
+  if (loggedIn) { load(); loadShop(); timer = setInterval(load, 10000); }
 }
 
 $('#login').onsubmit = async (e) => {

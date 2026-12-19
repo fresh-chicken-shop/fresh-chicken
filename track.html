@@ -6,6 +6,9 @@
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#8f1016">
   <title>Track your order | Fresh Chicken</title>
+  <link rel="apple-touch-icon" href="public/icon-180.png">
+  <link rel="icon" type="image/png" href="public/icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="Fresh Chicken">
   <link rel="stylesheet" href="pages.css">
 </head>
 <body>
@@ -21,6 +24,7 @@
       <button class="btn full">Track order</button>
     </form>
 
+    <section id="history"></section>
     <section id="result" hidden></section>
   </main>
 
@@ -72,6 +76,7 @@ function draw(o) {
       <p class="muted">${o.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'}${o.delivery === 'scheduled' ? ', ' + esc(o.date) + ' ' + esc(o.time) : ', same day'}</p>
     </div>
     <a class="btn ghost full" href="tel:0552509943">Call the shop</a>
+    <a class="btn ghost full" href="track.html" style="margin-top:10px">All my orders</a>
     <p class="muted" style="margin-top:12px">This page updates by itself.</p>`;
 }
 
@@ -93,15 +98,30 @@ $('#lookup').onsubmit = async (e) => {
   $('#lookupErr').textContent = ok ? '' : 'No order found. Check the number and phone, then try again.';
 };
 
-// Auto-fill from the link in the text message, or from this phone's last order.
+// Orders placed on this phone are remembered here.
+let mine = [];
+try { mine = JSON.parse(localStorage.getItem('fc_orders') || '[]'); } catch (e) {}
+
+async function history() {
+  if (!mine.length) return;
+  const rows = await Promise.all(mine.slice(0, 10).map(async (m) => {
+    const { data } = await sb.rpc('track_order', { p_id: m.id, p_phone: m.phone });
+    return { m, o: data && data[0] };
+  }));
+  $('#history').innerHTML = '<h2>Your orders</h2>' + rows.filter((r) => r.o).map((r) =>
+    `<a class="panel" style="display:block;color:inherit;text-decoration:none" href="track.html?id=${encodeURIComponent(r.m.id)}">
+      <b>${esc(r.m.id)}</b> <span class="pill">${esc((COPY[r.o.status] || [r.o.status])[0])}</span>
+      <p class="muted">${new Date(r.o.created_at).toLocaleDateString()}, GH\u20b5${esc(r.o.total)}</p></a>`).join('');
+}
+
+// Open an order from the link in the text message, or from this phone's saved orders.
 const q = new URLSearchParams(location.search);
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem('fc_last_order') || '{}'); } catch (e) {}
-const id = q.get('id') || saved.id || '';
-const phone = q.get('phone') || (saved.id === id ? saved.phone : '') || '';
+const id = q.get('id') || '';
+const known = mine.find((m) => m.id.toUpperCase() === id.toUpperCase());
+const phone = q.get('phone') || (known ? known.phone : '');
 $('#oid').value = id;
 $('#ophone').value = phone;
-if (id && phone) find(id, phone);
+if (id && phone) find(id, phone).then((ok) => { if (!ok) history(); }); else history();
   </script>
 </body>
 </html>
