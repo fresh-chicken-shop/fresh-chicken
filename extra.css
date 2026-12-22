@@ -4,3 +4,8 @@
 #locationWrap label{display:block}
 .track-link{display:inline-flex;justify-content:center;align-items:center;text-decoration:none}
 .closed{background:#241a18;color:#fff;padding:12px 16px;text-align:center;font-weight:600}
+
+/* Phones: styles.css hides the first header button, so bring My orders back */
+@media(max-width:850px){
+  .nav nav button#accountBtn{display:inline-block;white-space:nowrap;font-size:13px;padding:8px 6px;color:var(--red)}
+}
