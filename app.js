@@ -8,7 +8,7 @@ const MOMO_NOTE = 'MTN MoMo: <b>0547864825</b> — Faith Kwasi Nyarko';
 
 // ---------- PRODUCTS ----------
 // Photos go in public/products/<id>.jpg. The emoji shows if a photo is missing.
-const products = [
+let products = [
   { id: 'sausage', name: 'Sausage', cat: 'Extras', emoji: '🌭', options: [['1 pack', 20]] },
   { id: 'gizzard', name: 'Gizzard', cat: 'Extras', emoji: '🍗', options: [['1 pack', 40]] },
   { id: 'thighs', name: 'Chicken Thighs', cat: 'Chicken', emoji: '🍗',
@@ -21,7 +21,7 @@ const products = [
   { id: 'breast', name: 'Chicken Breast', cat: 'Chicken', emoji: '🍗', options: [['3 pcs', 60]] }
 ];
 
-const fixedBoxes = [
+let fixedBoxes = [
   { id: 'classic', name: 'Classic Combo', price: 170,
     items: ['1 pack sausage', '3 pcs chicken breast', '2 pcs tilapia', '5 pcs chicken back', '5 pcs drumsticks'] },
   { id: 'deluxe', name: 'Deluxe Combo', price: 210, items: ['Classic Combo', '1 pack gizzard'] }
@@ -89,7 +89,7 @@ function renderProducts(category = 'all') {
         <div class="cat">${p.cat}</div>
         <select data-prod="${p.id}">${optionList(p)}</select>
         <div class="price-row"><span class="price">${money(p.options[0][1])}</span></div>
-        <button class="btn primary add-product" data-id="${p.id}">Add to cart</button>
+        <button class="btn primary add-product" data-id="${p.id}" ${p.active === false ? 'disabled' : ''}>${p.active === false ? 'Sold out' : 'Add to cart'}</button>
       </article>`)
     .join('');
 
@@ -113,7 +113,7 @@ function renderProducts(category = 'all') {
 // ---------- CUSTOM FRESH BOX ----------
 function renderBuilder() {
   const root = $('#builderItems');
-  root.innerHTML = products.map((p) => `
+  root.innerHTML = products.filter((p) => p.active !== false).map((p) => `
     <div class="builder-item">
       <div><b>${p.name}</b><div class="cat">Choose an option</div></div>
       <select data-builder="${p.id}">${optionList(p)}<option value="-1">Don't add</option></select>
@@ -163,7 +163,7 @@ function renderFixedBoxes() {
       <ul>${b.items.map((i) => `<li>${i}</li>`).join('')}</ul>
       <div class="price-row">
         <span class="price">${money(b.price)}</span>
-        <button class="btn primary add-fixed" data-id="${b.id}">Add box</button>
+        <button class="btn primary add-fixed" data-id="${b.id}" ${b.active === false ? 'disabled' : ''}>${b.active === false ? 'Sold out' : 'Add box'}</button>
       </div>
     </article>`).join('');
 
@@ -320,17 +320,42 @@ $('#backdrop').onclick = closeCart;
 $('#checkoutBtn').onclick = openCheckout;
 $('#closeCheckout').onclick = () => $('#checkoutModal').classList.remove('show');
 $('#doneBtn').onclick = () => $('#successModal').classList.remove('show');
-$('#accountBtn').onclick = () => alert('Customer accounts are coming soon.');
+$('#accountBtn').onclick = () => { location.href = 'track.html'; };
 
 document.querySelectorAll('input[name="fulfil"], input[name="delivery"]')
   .forEach((radio) => (radio.onchange = refreshCheckout));
 
+// ---------- PRICES FROM THE DATABASE ----------
+// The built-in list above is the backup if the database cannot be reached.
+async function loadCatalog() {
+  try {
+    const { data, error } = await sb.from('products').select('*').order('sort');
+    if (error || !data || !data.length) return;
+    products = data.filter((r) => r.kind === 'item')
+      .map((r) => ({ id: r.id, name: r.name, cat: r.cat, emoji: r.emoji, options: r.options, active: r.active }));
+    fixedBoxes = data.filter((r) => r.kind === 'box')
+      .map((r) => ({ id: r.id, name: r.name, price: r.options[0][1], items: r.contents || [], active: r.active }));
+    cart.forEach((i) => {
+      const p = products.find((x) => i.key.startsWith(x.id + '-'));
+      const o = p && p.options.find((opt) => i.key === `${p.id}-${opt[0]}`);
+      const b = fixedBoxes.find((x) => x.id === i.key);
+      if (o) i.price = o[1];
+      else if (b) i.price = b.price;
+    });
+    save();
+  } catch (e) {
+    console.error('Prices:', e);
+  }
+}
+
 // ---------- INITIAL LOAD ----------
-renderProducts();
-renderBuilder();
-renderFixedBoxes();
 renderCart();
 loadShop();
+loadCatalog().finally(() => {
+  renderProducts();
+  renderBuilder();
+  renderFixedBoxes();
+});
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

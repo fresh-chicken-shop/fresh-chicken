@@ -34,6 +34,7 @@
         <button data-tab="new">New</button>
         <button data-tab="active">In progress</button>
         <button data-tab="done">Finished</button>
+        <button data-tab="prices">Prices</button>
       </div>
       <p id="note" class="muted"></p>
       <div id="list"></div>
@@ -84,7 +85,7 @@ async function load() {
   known = new Set(fresh);
   const n = fresh.length;
   document.title = (n ? `(${n}) ` : '') + 'Fresh Chicken orders';
-  render();
+  if (tab !== 'prices') render();
 }
 
 function itemsOf(o) {
@@ -108,6 +109,11 @@ function actions(o) {
 
 function render() {
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  if (tab === 'prices') {
+    $('#note').textContent = catalog.length ? 'Change a price and tap Save. The shop shows it on the next page load.' : 'Loading prices...';
+    renderPrices();
+    return;
+  }
   const list = orders.filter((o) => TABS[tab].includes(o.status));
   $('#note').textContent = list.length ? '' : 'Nothing here right now.';
   $('#list').innerHTML = list.map((o) => {
@@ -137,6 +143,7 @@ $('#list').onclick = (e) => {
   const b = e.target.closest('button[data-act]');
   if (!b) return;
   const { act, id, status } = b.dataset;
+  if (act === 'saveprice') return savePrice(id, b);
   if (act === 'accept') update(id, { status: 'accepted' });
   if (act === 'set') update(id, { status });
   if (act === 'decline') { declining = id; render(); }
@@ -145,8 +152,41 @@ $('#list').onclick = (e) => {
 };
 
 $('#tabs').onclick = (e) => {
-  if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); }
+  if (e.target.dataset.tab) { tab = e.target.dataset.tab; render(); if (tab === 'prices') loadCatalog(); }
 };
+
+// ---------- PRICES ----------
+let catalog = [];
+async function loadCatalog() {
+  const { data, error } = await sb.from('products').select('*').order('sort');
+  if (error) { $('#note').textContent = 'Could not load prices: ' + error.message; return; }
+  catalog = data;
+  if (tab === 'prices') render();
+}
+
+function renderPrices() {
+  $('#list').innerHTML = catalog.map((p) => `
+    <article class="order" data-pid="${esc(p.id)}">
+      <header><b>${esc(p.name)}</b>
+        <label><input type="checkbox" class="avail" ${p.active ? 'checked' : ''}> Available</label></header>
+      ${p.options.map((o, i) => `<label class="field">${esc(o[0])} (GH₵)
+        <input class="price" data-i="${i}" type="number" min="0" step="1" inputmode="numeric" value="${esc(o[1])}"></label>`).join('')}
+      <button class="btn full" data-act="saveprice" data-id="${esc(p.id)}">Save ${esc(p.name)}</button>
+    </article>`).join('');
+}
+
+async function savePrice(id, btn) {
+  const p = catalog.find((x) => x.id === id);
+  const card = btn.closest('[data-pid]');
+  const options = p.options.map((o, i) => [o[0], Number(card.querySelector(`.price[data-i="${i}"]`).value)]);
+  if (options.some((o) => !(o[1] >= 0))) return alert('Please enter a valid price.');
+  const active = card.querySelector('.avail').checked;
+  const { error } = await sb.from('products').update({ options, active }).eq('id', id);
+  if (error) return alert('Could not save: ' + error.message);
+  p.options = options;
+  p.active = active;
+  $('#note').textContent = p.name + ' saved.';
+}
 
 // ---------- OPEN / CLOSE SHOP ----------
 let shopOpen = true;

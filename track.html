@@ -101,6 +101,14 @@ $('#lookup').onsubmit = async (e) => {
 // Orders placed on this phone are remembered here.
 let mine = [];
 try { mine = JSON.parse(localStorage.getItem('fc_orders') || '[]'); } catch (e) {}
+// Orders placed before this list existed: add the last one saved on this phone.
+try {
+  const last = JSON.parse(localStorage.getItem('fc_last_order') || 'null');
+  if (last && last.id && !mine.some((m) => m.id === last.id)) {
+    mine.push(last);
+    localStorage.setItem('fc_orders', JSON.stringify(mine));
+  }
+} catch (e) {}
 
 async function history() {
   if (!mine.length) return;
